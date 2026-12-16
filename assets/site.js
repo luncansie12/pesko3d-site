@@ -1,0 +1,225 @@
+/* Pesko3D-voorbeeldsite: producten, winkelmandje en rekenhulpen. Geen server: het mandje staat in localStorage. */
+(() => {
+"use strict";
+// v: varianten [naam, prijs in centen, prijs vanaf 25 stuks (0 = geen)]; b: past als brievenbuspakje; f: uitgelicht op de voorpagina
+const P = [
+ {id:"zigbee",f:1,b:1,g:"Thuis",n:"Zigbee-stickhouder",img:"img/zigbee-houder.png",v:[["Houder",1295,0],["Met DIN-rail-clip",1595,0]],k:["Voor Sonoff ZBDongle-E, HA Connect ZBT-1 of jouw maat","Schroeven, magneten, tape of DIN-rail","Met klik-clip voor DIN-rail + € 3"],d:"Houd je Zigbee-stick uit de buurt van de storing van je USB 3-poorten. De stick schuift er van boven in, met de antenne omhoog en de kabel onderuit."},
+ {id:"sensor",b:1,g:"Thuis",n:"Sensorkastje C3 (behuizing)",img:"img/sensorkastje.png",v:[["Behuizing",1495,0]],k:["Voor ESP32-C3 SuperMini","Aparte kamer voor de temperatuursensor","Gaten voor PIR, lichtsensor en LED"],d:"Het kastje voor je eigen ESPHome-sensor. De temperatuursensor zit in een eigen geventileerde kamer, zodat de ESP32 de meting niet opwarmt. Geleverd zonder elektronica."},
+ {id:"sensorc",f:1,g:"Thuis",n:"Sensorkastje C3 compleet",img:"img/sensorkastje.png",v:[["Compleet",4495,0]],k:["Temperatuur, vocht, luchtdruk, beweging en licht","ESP32-C3 met ESPHome, klaar voor Home Assistant","Met USB-C-voeding en kabel"],d:"Uitpakken, stekker erin en toevoegen in Home Assistant. Gesoldeerd en getest, met een BME280 (temperatuur, vocht en luchtdruk), een AM312-bewegingssensor, een BH1750-lichtsensor en een status-LED. Magneten in de achterkant, dus ophangen zonder schroeven."},
+ {id:"rackkit",f:1,g:"Lab",n:"Modulair 10\"-rack",img:"img/rack-modulair.png",v:[["Bouwpakket 2U",7900,0],["Bouwpakket 4U",9900,0],["Bouwpakket 6U",11900,0],["Bouwpakket 8U",14900,0]],k:["Stapel segmenten van 1 tot 5U: elke hoogte kan","M6-inserts op alle standaard rackgaten","Met draadstangen, moeren en voetjes"],d:"Een open 10\"-rack dat meegroeit. Stapel segmenten van 1U tot 5U tussen een onder- en bovenplaat. Vier M6-draadstangen klemmen alles stevig vast. Alle panelen uit deze reeks passen erop. Je hebt alleen een steeksleutel nodig."},
+ {id:"rack",g:"Lab",n:"Mini-pc-paneel 2U",img:"img/rackpaneel.png",v:[["2U",3495,0]],k:["Voor Lenovo Tiny, HP Mini en Dell Micro","Plank van 185 mm met luchtsleuven","In één stuk geprint, PETG of ASA"],d:"Zet je 1L-mini-pc netjes in je 10\"-rack. De voorkant blijft vrij, zodat je bij de aan-knop en de USB-poorten kunt."},
+ {id:"dell1u",g:"Lab",n:"Dell OptiPlex Micro 1U",img:"img/rack-dell.png",v:[["1U",2995,0]],k:["OptiPlex Micro in maar 1U","Plank van 185 mm met luchtsleuven","Achterstop, de pc schuift er zo in"],d:"Je Dell OptiPlex Micro in één rackhoogte. De pc schuift door het front op een plank met luchtsleuven en een stop aan de achterkant."},
+ {id:"pi5",g:"Lab",n:"Raspberry Pi 5-paneel 1U",img:"img/rack-pi5.png",v:[["1U",2495,0]],k:["Twee Pi 5's naast elkaar","Vastschroeven met M2.5 op stiften","Poorten bereikbaar aan de voorkant"],d:"Twee Raspberry Pi 5's in 1U, elk in een eigen vak. Je schroeft ze vast op de stiften, de poorten zitten achter een opening in het front."},
+ {id:"plank",g:"Lab",n:"Plank 1U",img:"img/rack-plank.png",v:[["1U",2495,0]],k:["Vlak 210 × 150 mm","9 luchtsleuven","Opstaande randen tegen afglijden"],d:"Voor je router, modem, switch of voeding. De sleuven laten warme lucht weg en de randen houden je apparaat op zijn plek. Tot ongeveer 2 kg."},
+ {id:"keystone",b:1,g:"Lab",n:"Keystone-patchpaneel 1U",img:"img/rack-keystone.png",v:[["12 poorten",1995,0]],k:["12 poorten voor keystone-modules","RJ45, HDMI, USB: wat jij nodig hebt","Modules niet inbegrepen"],d:"Breng je netwerkkabels netjes naar voren. In elke opening klikt een standaard keystone-module, zoals RJ45, HDMI of USB."},
+ {id:"kabel",g:"Lab",n:"Kabelmanagement 1U",img:"img/rack-kabel.png",v:[["1U",1795,0]],k:["5 open kabelhaken","Kabels erin leggen, geen bandjes nodig","Netjes tussen switch en patchpaneel"],d:"Vijf open haken aan de voorkant houden je patchkabels op hun plek. Je legt de kabels er gewoon in."},
+ {id:"vent",b:1,g:"Lab",n:"Ventilatiepaneel 1U",img:"img/rack-ventilatie.png",v:[["1U",1695,0]],k:["20 luchtsleuven","Vult een lege plek en laat lucht door","Ook in andere kleuren"],d:"Dicht een lege plek in je rack af en laat toch warme lucht weg. Handig boven of onder een mini-pc."},
+ {id:"blind",b:1,g:"Lab",n:"Blindpaneel",img:"img/rack-blind.png",v:[["1U",1495,0],["2U",1995,0]],k:["1U of 2U","Verstevigd met ribben aan de achterkant","Kleur naar keuze"],d:"Maak je rack af met een dicht paneel. Met ribben aan de achterkant, zodat het paneel strak blijft."},
+ {id:"nfchanger",b:1,g:"Zakelijk",n:"NFC-sleutelhanger",img:"img/promo-hanger-nfc.png",v:[["Met jouw logo",1250,450]],k:["34 × 44 mm, NFC-chip dicht ingeprint","Logo of icoon in kleur ingelegd","Vanaf 25 stuks € 4,50 per stuk"],d:"Een sleutelhanger met een NFC-chip binnenin. Houdt een klant hem tegen de telefoon, dan opent je website, menukaart of review-pagina. Ik zet je link er vooraf op."},
+ {id:"hanger",b:1,g:"Zakelijk",n:"Sleutelhanger met naam",img:"img/promo-hanger-logo.png",v:[["Met jouw logo",995,350]],k:["78 × 22 mm, met ring-gat","Woordmerk tot 3 kleuren","Vanaf 25 stuks € 3,50 per stuk"],d:"De klassieke relatiegeschenk-sleutelhanger, maar dan met je logo als ingelegde kleur in plaats van een sticker."},
+ {id:"nfckaart",f:1,b:1,g:"Zakelijk",n:"NFC-kaart",img:"img/promo-kaart.png",v:[["Met jouw logo",1250,495]],k:["Bankpasformaat, 2 mm dik","NFC-chip ingebouwd, tik-zone gemarkeerd","Vanaf 25 stuks € 4,95 per stuk"],d:"Een digitaal visitekaartje of klantenkaart. Eén tik opent je contactgegevens, website of Google-review."},
+ {id:"standaard",g:"Zakelijk",n:"Toonbankstandaard QR + NFC",img:"img/promo-standaard.png",v:[["Met jouw logo",2495,1495]],k:["Voor op de toonbank of tafel","Vak voor een QR-code van 55 mm","Vanaf 25 stuks € 14,95 per stuk"],d:"Laat klanten een review achterlaten, de menukaart openen of je wifi gebruiken. Met een QR-sticker en een NFC-chip achter de tik-ring."},
+ {id:"licht20",g:"Zakelijk",n:"Verlicht logobord 20 cm",img:"img/promo-lichtbord20.png",v:[["Warm wit, USB-C",4900,3500],["RGB met app (WLED)",6900,4900]],k:["200 × 80 mm, voor balie of etalage","Warm wit of RGB met app","Ophangen of neerzetten"],d:"Je logo licht op in het donker. Kies warm wit (USB-C, 5 V) of RGB met een ESP32 en WLED, te bedienen met een app of Home Assistant."},
+ {id:"licht40",g:"Zakelijk",n:"Verlicht logobord 40 cm",img:"img/promo-lichtbord40.png",v:[["Warm wit, USB-C",10900,8500],["RGB met app (WLED)",12900,9900]],k:["400 × 160 mm, voor wand of raam","Warm wit of RGB met app","In delen geprint, strak gekoppeld"],d:"De grote versie voor aan de muur of in de etalage. Bak en paneel zijn in twee helften geprint en stevig gekoppeld."},
+];
+const LOGO_OPMAAK = 2500, LOGO_GRATIS_VANAF = 50;
+const VERZEND = {brievenbus: 495, pakket: 795, gratisVanaf: 7500};   // voorbeeldtarieven
+// rekenhulp: zelfde formule als de administratie (machine € 0,20/u, 5 % mislukt, € 25/u werk, 50 % marge, minimaal € 5)
+const R = {machine: 20, mislukt: 5, uurloon: 2500, marge: 50, min: 500, ontwerp: 5000, scan: 6000};
+
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const euro = c => "€ " + (c / 100).toLocaleString("nl-NL", {minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2}).replace(/^(\d+)$/, "$1");
+const euro2 = c => "€ " + (c / 100).toLocaleString("nl-NL", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const vind = id => P.find(x => x.id === id);
+
+// ------------------------------------------------------------ mandje
+const SLEUTEL = "pesko3d-mandje";
+const lees = () => { try { const m = JSON.parse(localStorage.getItem(SLEUTEL) || "[]"); return Array.isArray(m) ? m.filter(r => vind(r.id) && vind(r.id).v[r.v]) : []; } catch (e) { return []; } };
+const bewaar = m => { try { localStorage.setItem(SLEUTEL, JSON.stringify(m)); } catch (e) {} toonTeller(); };
+const toonTeller = () => { const n = lees().reduce((s, r) => s + r.q, 0), c = $("#cart"); if (c) c.textContent = "Mandje " + n; };
+const stukprijs = (p, v, q) => { const [, prijs, p25] = p.v[v]; return p25 && q >= 25 ? p25 : prijs; };
+const voegToe = (id, v, q) => {
+  const m = lees(), r = m.find(x => x.id === id && x.v === v);
+  if (r) r.q = Math.min(999, r.q + q); else m.push({id, v, q});
+  bewaar(m);
+  const p = vind(id), t = $("#toast");
+  t.innerHTML = `${q}× ${esc(p.n)} in je mandje. <a href="mandje.html">Bekijk mandje</a>`;
+  t.classList.add("aan"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("aan"), 3500);
+};
+
+// ------------------------------------------------------------ productkaarten en venster
+const vanaf = p => p.v.length > 1 ? `<small>vanaf</small> ${euro(Math.min(...p.v.map(v => v[1])))}` : euro(p.v[0][1]);
+const kaart = p => `<article class="card"><img src="${p.img}" alt="CAD-render van ${esc(p.n)}" loading="lazy"><div class="in"><span class="tag">${p.g}</span><h3>${esc(p.n)}</h3><ul>${p.k.map(k => `<li>${esc(k)}</li>`).join("")}</ul><div class="row"><span class="price">${vanaf(p)}</span><span class="acties"><button class="btn" type="button" data-bekijk="${p.id}">Bekijken</button>${p.v.length === 1 ? `<button class="btn fill" type="button" data-snel="${p.id}" aria-label="${esc(p.n)} in mandje">+ Mandje</button>` : ""}</span></div></div></article>`;
+$$("[data-groep]").forEach(g => { const w = g.dataset.groep; g.innerHTML = P.filter(p => w === "uitgelicht" ? p.f : p.g === w).map(kaart).join(""); });
+
+const dlg = $("#dlg"); let cur = null;
+const staffelTekst = () => {
+  if (!cur) return;
+  const v = +($("input[name=var]:checked", dlg) || {value: 0}).value, q = Math.max(1, +$("#dq").value || 1), p25 = cur.v[v][2];
+  $("#dstaf").textContent = p25 ? (q >= 25 ? `Staffelprijs: ${euro2(p25)} per stuk, samen ${euro2(p25 * q)}.` : `Vanaf 25 stuks ${euro2(p25)} per stuk.`) : `Samen ${euro2(cur.v[v][1] * q)}.`;
+};
+const open = id => {
+  cur = vind(id); if (!cur) return;
+  $("#di").src = cur.img; $("#di").alt = "CAD-render van " + cur.n; $("#dt").textContent = cur.n; $("#dd").textContent = cur.d;
+  $("#ds").innerHTML = cur.k.map(k => `<li>${esc(k)}</li>`).join("");
+  $("#dv").innerHTML = cur.v.map((v, i) => `<label><input type="radio" name="var" value="${i}"${i ? "" : " checked"}> ${esc(v[0])} · <b>${euro(v[1])}</b></label>`).join("");
+  $("#dv").hidden = cur.v.length < 2; $("#dq").value = 1; staffelTekst();
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+};
+if (dlg) {
+  $("#dx").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener("input", staffelTekst);
+  $("#dadd").addEventListener("click", () => {
+    voegToe(cur.id, +($("input[name=var]:checked", dlg) || {value: 0}).value, Math.min(999, Math.max(1, Math.round(+$("#dq").value) || 1)));
+    dlg.close();
+  });
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-bekijk]"); if (b) open(b.dataset.bekijk);
+  const s = e.target.closest("[data-snel]"); if (s) voegToe(s.dataset.snel, 0, 1);
+});
+
+// ------------------------------------------------------------ mandjepagina
+const mandEl = $("#mandje");
+let verzending = "ophalen";
+const berekenMandje = m => {
+  const regels = m.map(r => { const p = vind(r.id), s = stukprijs(p, r.v, r.q); return {...r, p, s, bedrag: s * r.q}; });
+  const sub = regels.reduce((a, r) => a + r.bedrag, 0);
+  const zak = regels.filter(r => r.p.g === "Zakelijk").reduce((a, r) => a + r.q, 0);
+  const opmaak = zak && zak < LOGO_GRATIS_VANAF ? LOGO_OPMAAK : 0;
+  const brief = regels.every(r => r.p.b) && regels.reduce((a, r) => a + r.q, 0) <= 3;
+  const verzendSoort = brief ? "brievenbus" : "pakket";
+  const verzendKost = verzending === "ophalen" || sub >= VERZEND.gratisVanaf ? 0 : VERZEND[verzendSoort];
+  return {regels, sub, zak, opmaak, verzendSoort, verzendKost, totaal: sub + opmaak + verzendKost};
+};
+const tekenMandje = () => {
+  const m = lees();
+  if (!m.length) { mandEl.innerHTML = `<div class="leeg" style="grid-column:1/-1"><p><b>Je mandje is leeg.</b></p><p><a class="btn fill" href="thuis.html">Naar de producten</a></p></div>`; return; }
+  const b = berekenMandje(m);
+  mandEl.innerHTML = `<div class="regels">${b.regels.map((r, i) => `<div class="regel">
+    <img src="${r.p.img}" alt="">
+    <div><h3>${esc(r.p.n)}</h3><p class="sub">${esc(r.p.v[r.v][0])} · ${euro2(r.s)} per stuk${r.p.v[r.v][2] ? (r.q >= 25 ? " (staffelprijs)" : ` · vanaf 25 stuks ${euro2(r.p.v[r.v][2])}`) : ""}</p></div>
+    <div class="r2"><span class="aantal"><button type="button" data-min="${i}" aria-label="Eén minder">−</button><input value="${r.q}" inputmode="numeric" data-q="${i}" aria-label="Aantal ${esc(r.p.n)}"><button type="button" data-plus="${i}" aria-label="Eén meer">+</button></span>
+    <b style="min-width:84px;text-align:right">${euro2(r.bedrag)}</b><button class="weg" type="button" data-weg="${i}">Verwijderen</button></div></div>`).join("")}
+    <p><a href="thuis.html">Verder winkelen</a></p></div>
+  <div class="som">
+    <div class="lijn"><span>Producten</span><b>${euro2(b.sub)}</b></div>
+    ${b.zak ? `<div class="lijn"><span>Opmaak logo (eenmalig)${b.opmaak ? "" : " · gratis vanaf 50 stuks"}</span><b>${b.opmaak ? euro2(b.opmaak) : "gratis"}</b></div>` : ""}
+    <fieldset><legend>Bezorgen of ophalen</legend>
+     <label class="r"><input type="radio" name="bez" value="ophalen"${verzending === "ophalen" ? " checked" : ""}> Ophalen in Overijssel · gratis</label>
+     <label class="r"><input type="radio" name="bez" value="verzenden"${verzending === "verzenden" ? " checked" : ""}> Verzenden met PostNL (${b.verzendSoort === "brievenbus" ? "brievenbuspakje" : "pakket"}) · ${b.sub >= VERZEND.gratisVanaf ? "gratis" : euro2(VERZEND[b.verzendSoort])}</label>
+     ${b.sub < VERZEND.gratisVanaf ? `<span class="note" style="margin:0">Gratis verzending vanaf ${euro(VERZEND.gratisVanaf)}: nog ${euro2(VERZEND.gratisVanaf - b.sub)}.</span>` : ""}
+    </fieldset>
+    <div class="lijn totaal"><span>Totaal</span><span>${euro2(b.totaal)}</span></div>
+    <p class="note" style="margin:0">Incl. btw (vrijgesteld via KOR). Zakelijke producten met jouw logo: eerst een proefstuk ter goedkeuring.</p>
+    <form id="bestel" novalidate>
+     <div class="two"><label>Naam<input name="naam" autocomplete="name" required></label><label>E-mail<input name="email" type="email" autocomplete="email" required></label></div>
+     ${verzending === "verzenden" ? `<label>Bezorgadres<textarea name="adres" autocomplete="street-address" style="min-height:80px" placeholder="Straat en huisnummer, postcode en plaats"></textarea></label>` : ""}
+     <label>Opmerking <span style="font-weight:400;color:var(--soft)">(bijv. kleur of logo)</span><textarea name="opm" style="min-height:70px"></textarea></label>
+     <button class="btn fill" type="submit">Bestelling plaatsen</button>
+     <div class="ok" role="status"></div>
+    </form>
+  </div>`;
+};
+if (mandEl) {
+  tekenMandje();
+  mandEl.addEventListener("click", e => {
+    const m = lees(), d = e.target.dataset;
+    if (d.plus !== undefined) m[+d.plus].q = Math.min(999, m[+d.plus].q + 1);
+    else if (d.min !== undefined) { m[+d.min].q -= 1; if (m[+d.min].q < 1) m.splice(+d.min, 1); }
+    else if (d.weg !== undefined) m.splice(+d.weg, 1);
+    else return;
+    bewaar(m); tekenMandje();
+  });
+  mandEl.addEventListener("change", e => {
+    if (e.target.name === "bez") { verzending = e.target.value; tekenMandje(); return; }
+    if (e.target.dataset.q !== undefined) { const m = lees(), q = Math.round(+e.target.value); if (q >= 1) m[+e.target.dataset.q].q = Math.min(999, q); else m.splice(+e.target.dataset.q, 1); bewaar(m); tekenMandje(); }
+  });
+  mandEl.addEventListener("submit", e => {
+    e.preventDefault(); const f = e.target, ok = $(".ok", f), naam = f.naam.value.trim(), mail = f.email.value.trim();
+    ok.style.display = "block";
+    if (!naam || !/^\S+@\S+\.\S+$/.test(mail)) { ok.textContent = "Vul je naam en een geldig e-mailadres in."; return; }
+    if (f.adres && !f.adres.value.trim()) { ok.textContent = "Vul je bezorgadres in, of kies ophalen."; return; }
+    const b = berekenMandje(lees());
+    ok.textContent = `Dank je, ${naam}. Dit is een voorbeeldsite: je bestelling van ${euro2(b.totaal)} is niet echt geplaatst en er is niets betaald.`;
+  });
+}
+toonTeller();
+window.addEventListener("storage", () => { toonTeller(); if (mandEl) tekenMandje(); });
+
+// ------------------------------------------------------------ rekenhulpen
+const printStuk = (gram, ppg, aantal) => {                // centen per stuk
+  const min = 8 + gram * 2.4, filament = gram * ppg, machine = min / 60 * R.machine;
+  const opslag = (filament + machine) * R.mislukt / 100, arbeid = (aantal >= 10 ? 3 : 10) / 60 * R.uurloon;
+  let prijs = Math.ceil((filament + machine + opslag + arbeid) / (1 - R.marge / 100) / 5) * 5;
+  if (prijs * aantal < R.min) prijs = Math.ceil(R.min / aantal);
+  return {prijs, min};
+};
+const duurTekst = m => m >= 60 ? `${Math.floor(m / 60)} u ${Math.round(m % 60) ? Math.round(m % 60) + " min" : ""}` : `${Math.round(m)} min`;
+const uitkomst = (el, totaal, rijen, tekst, soort) => {
+  const net = c => c < 10000 ? Math.round(c / 100) * 100 : Math.round(c / 500) * 500;   // hele euro's, boven € 100 per € 5
+  const laag = net(totaal * 0.85), hoog = Math.max(net(totaal * 1.2), laag + 100);
+  el.innerHTML = `<p class="klein">Richtprijs</p><div class="groot">${euro2(totaal)}</div>
+    <p class="klein">Meestal tussen ${euro(laag)} en ${euro(hoog)}. De vaste prijs hoor je na je aanvraag.</p>
+    <table><tbody>${rijen.map(([a, b]) => `<tr><td>${a}</td><td class="n">${b}</td></tr>`).join("")}</tbody></table>
+    <button class="btn" type="button" data-gebruik="${soort}">Aanvragen met deze berekening</button>`;
+  el.dataset.tekst = tekst + ` Richtprijs ${euro2(totaal)}.`;
+};
+const rekenPrint = f => {
+  const uren = +f.ontwerp.value, gram = +f.grootte.value * +f.sterkte.value, ppg = +f.materiaal.value;
+  const aantal = Math.min(500, Math.max(1, Math.round(+f.aantal.value) || 1));
+  const {prijs, min} = printStuk(gram, ppg, aantal), ontwerp = uren * R.ontwerp, totaal = ontwerp + prijs * aantal;
+  const mat = f.materiaal.selectedOptions[0].text.split(" ")[0];
+  const rijen = [];
+  if (uren) rijen.push([`Ontwerpen (± ${String(uren).replace(".", ",")} u, eenmalig)`, euro2(ontwerp)]);
+  rijen.push([`Printen: ${aantal} × ${euro2(prijs)} (${mat}, ± ${Math.round(gram)} g, ± ${duurTekst(min)})`, euro2(prijs * aantal)]);
+  if (aantal >= 10) rijen.push(["Seriekorting op het werk vanaf 10 stuks", "verwerkt"]);
+  uitkomst($("[data-uit=print]"), totaal, rijen,
+    `Print op maat: ${f.grootte.selectedOptions[0].text}, ${f.sterkte.selectedOptions[0].text.toLowerCase()}, ${mat}, ${aantal} stuks, ${uren ? `ontwerp ± ${String(uren).replace(".", ",")} u` : "eigen 3D-bestand"}.`, "print");
+};
+const SCAN_MIN = {klein: 45, middel: 75, groot: 150}, CAD_U = {klein: [1.5, 2, 3], middel: [2, 3, 4.5], groot: [3, 4.5, 7]};
+const PRINT_G = {klein: 40, middel: 150, groot: 350};
+const rekenScan = f => {
+  const g = f.grootte.value, vorm = +f.vorm.value, wat = f.wat.value, idx = vorm < 1.2 ? 0 : vorm < 1.5 ? 1 : 2;
+  $("[data-bij-print]", f).hidden = wat !== "print";
+  const scanMin = Math.ceil(SCAN_MIN[g] * vorm / 15) * 15, scan = scanMin / 60 * R.scan;
+  const rijen = [[`Scannen (± ${duurTekst(scanMin)})`, euro2(scan)]];
+  let totaal = scan, cad = 0;
+  if (wat !== "scan") {
+    cad = CAD_U[g][idx] * R.ontwerp;
+    const opMinimum = scan + cad < 13500;
+    if (opMinimum) cad = 13500 - scan;                     // scan + CAD vanaf € 135
+    rijen.push([`Natekenen in CAD (± ${String(CAD_U[g][idx]).replace(".", ",")} u${opMinimum ? "; scan + CAD samen minimaal € 135" : ""})`, euro2(cad)]); totaal += cad;
+  }
+  let tekstPrint = "";
+  if (wat === "print") {
+    const aantal = Math.min(100, Math.max(1, Math.round(+f.aantal.value) || 1)), {prijs} = printStuk(PRINT_G[g], +f.materiaal.value, aantal);
+    const mat = f.materiaal.selectedOptions[0].text.split(" ")[0];
+    rijen.push([`Printen: ${aantal} × ${euro2(prijs)} (${mat})`, euro2(prijs * aantal)]); totaal += prijs * aantal;
+    tekstPrint = `, ${aantal} print(s) in ${mat}`;
+  }
+  const loc = +f.locatie.value;
+  if (loc) { rijen.push(["Voorrijden", euro2(loc)]); totaal += loc; }
+  uitkomst($("[data-uit=scan]"), totaal, rijen,
+    `Scan: ${f.grootte.selectedOptions[0].text}, ${f.vorm.selectedOptions[0].text.toLowerCase()}, ${f.wat.value === "scan" ? "alleen scanbestand" : f.wat.value === "cad" ? "scan + CAD" : "scan + CAD + print"}${tekstPrint}, ${f.locatie.selectedOptions[0].text.toLowerCase()}.`, "scan");
+};
+$$("form[data-calc]").forEach(f => {
+  const reken = () => (f.dataset.calc === "print" ? rekenPrint : rekenScan)(f);
+  f.addEventListener("input", reken); f.addEventListener("change", reken); f.addEventListener("submit", e => e.preventDefault()); reken();
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-gebruik]"); if (!b) return;
+  const tekst = $(`[data-uit=${b.dataset.gebruik}]`).dataset.tekst, f = $("form.aanvraag");
+  if (!f) return;
+  f.berekening.value = tekst; const p = $("[data-berekening]", f); p.hidden = false; p.textContent = "Meegestuurd: " + tekst;
+  $("#contact").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); f.naam.focus({preventScroll: true});
+});
+$$("form.aanvraag").forEach(f => f.addEventListener("submit", e => {
+  e.preventDefault(); const ok = $(".ok", f), naam = f.naam.value.trim(), mail = f.email.value.trim();
+  ok.style.display = "block";
+  if (!naam || !/^\S+@\S+\.\S+$/.test(mail)) { ok.textContent = "Vul je naam en een geldig e-mailadres in."; return; }
+  ok.textContent = `Dank je, ${naam}. Dit is een voorbeeldsite: je ${f.dataset.soort === "contact" ? "bericht" : "aanvraag"} is niet echt verzonden.`;
+}));
+})();
