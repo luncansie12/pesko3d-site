@@ -31,7 +31,7 @@ const BRON = {zigbee: ["zigbee", "zigbee-din"], sensor: ["sensor"], sensorc: ["s
   nfchanger: ["nfchanger"], hanger: ["hanger"], nfckaart: ["nfckaart"], standaard: ["standaard"],
   licht20: ["licht20-ww", "licht20-rgb"], licht40: ["licht40-ww", "licht40-rgb"]};
 P.forEach(p => p.v.forEach((v, i) => { v[3] = BRON[p.id][i]; v[4] = false; v[5] = 0; }));
-let LIVE = false, ACC = null;   // ACC: het ingelogde account (of {ingelogd: false})                                 // true = winkelserver gevonden
+let LIVE = false, ACC = null, ONLINE = false, MOLLIE_TEST = false, betaalKeuze = "online";   // ACC: het ingelogde account (of {ingelogd: false})                                 // true = winkelserver gevonden
 const leverbaar = v => !v[4], eersteLeverbaar = p => p.v.findIndex(leverbaar), teKoop = p => eersteLeverbaar(p) >= 0;
 let LOGO_OPMAAK = 2500; const LOGO_GRATIS_VANAF = 50;
 // PostNL-consumententarieven, online frankering (tarievenboekje 12 juli 2026; vanaf 1 januari 2027 het nieuwe boekje).
@@ -117,9 +117,9 @@ const berekenMandje = m => {
   return {regels, sub, zak, opmaak, verzendSoort, verzendKost, totaal: sub + opmaak + verzendKost};
 };
 const tekenMandje = () => {
-  const oud = {}; $$("#bestel [name]", mandEl).forEach(el => { oud[el.name] = el.value; });
+  const oud = {}; $$("#bestel [name]:not([type=radio])", mandEl).forEach(el => { oud[el.name] = el.value; });
   tekenMandje2();
-  $$("#bestel [name]", mandEl).forEach(el => { if (oud[el.name]) el.value = oud[el.name]; });
+  $$("#bestel [name]:not([type=radio])", mandEl).forEach(el => { if (oud[el.name]) el.value = oud[el.name]; });
   vulUitAccount($("#bestel", mandEl));
 };
 const tekenMandje2 = () => {
@@ -153,7 +153,11 @@ const tekenMandje2 = () => {
      ${LIVE && !(ACC && ACC.ingelogd) ? `<p class="note" style="margin:0">Heb je een account? <a href="account.html">Log in</a> en je gegevens staan er al. Volg daarna je bestelling online.</p>` : ""}
      <label>Opmerking <span style="font-weight:400;color:var(--soft)">(bijv. kleur of logo)</span><textarea name="opm" style="min-height:70px"></textarea></label>
      <label class="honing" aria-hidden="true">Laat leeg<input name="website" tabindex="-1" autocomplete="off"></label>
-     <button class="btn fill" type="submit">Bestelling plaatsen</button>
+     ${ONLINE ? `<fieldset class="betaal"><legend>Betalen</legend>
+       <label class="r"><input type="radio" name="betaal" value="online"${betaalKeuze === "online" ? " checked" : ""}> Nu online betalen (iDEAL e.d.)</label>
+       <label class="r"><input type="radio" name="betaal" value="overmaken"${betaalKeuze === "overmaken" ? " checked" : ""}> Later overmaken (gegevens in je bevestiging)</label>
+       ${MOLLIE_TEST ? `<span class="note" style="margin:0">Testmodus: er wordt niet echt betaald.</span>` : ""}</fieldset>` : ""}
+     <button class="btn fill" type="submit">${ONLINE && betaalKeuze === "online" ? "Bestellen en betalen" : "Bestelling plaatsen"}</button>
      <div class="ok" role="status"></div>
     </form>
   </div>`;
@@ -181,10 +185,13 @@ if (mandEl) {
     if (!LIVE) { ok.textContent = `Dank je, ${naam}. Dit is een voorbeeldsite: je bestelling van ${euro2(b.totaal)} is niet echt geplaatst en er is niets betaald.`; return; }
     const knop = $("button[type=submit]", f); knop.disabled = true; ok.textContent = "Bezig met versturen…";
     stuur("api/bestelling", {naam, email: mail, telefoon: f.telefoon.value, adres: f.adres ? f.adres.value : "", levering: verzending,
-      opmerking: f.opm.value, website: f.website.value, onthoud: !!(f.onthoud && f.onthoud.checked), regels: b.regels.map(r => ({bron: r.p.v[r.v][3], aantal: r.q}))})
+      opmerking: f.opm.value, website: f.website.value, onthoud: !!(f.onthoud && f.onthoud.checked),
+      betaalwijze: ONLINE ? betaalKeuze : "overmaken", regels: b.regels.map(r => ({bron: r.p.v[r.v][3], aantal: r.q}))})
       .then(d => {
         bewaar([]);
+        if (d.betalen) { ok.textContent = "Je gaat naar de betaalpagina…"; location.href = d.betalen; return; }
         mandEl.innerHTML = `<div class="leeg" style="grid-column:1/-1" role="status"><p><b>Dank je, ${esc(naam)}! Je bestelling ${esc(d.nummer)} is binnen.</b></p>
+          ${d.betaal_fout ? `<p class="melding">${esc(d.betaal_fout)} <a href="betaald.html#${esc(d.nummer)}.${esc(d.token)}">Later online betalen</a></p>` : ""}
           <p>Totaal ${euro2(d.totaal)}. Je krijgt binnen 1 werkdag een bevestiging met de betaalgegevens op ${esc(ACC && ACC.ingelogd ? ACC.email : mail)}. ${ACC && ACC.ingelogd ? `Je volgt je bestelling in <a href="account.html">je account</a>.` : "Bewaar je bestelnummer."}</p>
           <p><a class="btn" href="index.html">Terug naar de voorpagina</a></p></div>`;
         mandEl.scrollIntoView();
@@ -292,6 +299,7 @@ fetch("api/catalogus", {cache: "no-store"}).then(r => r.ok ? r.json() : null).th
   }));
   if (d.postnl) POSTNL = d.postnl;
   if (d.gratis_vanaf) GRATIS_VANAF = d.gratis_vanaf;
+  ONLINE = !!d.online_betalen; MOLLIE_TEST = !!d.mollie_test;
   if (d.producten["logo-opmaak"]) LOGO_OPMAAK = d.producten["logo-opmaak"].prijs;
   LIVE = true;
   const demo = $("#demo"); if (demo) demo.textContent = "Testwinkel: bestellingen en aanvragen komen echt in de administratie, maar er wordt nog niets geleverd of betaald.";
@@ -337,6 +345,14 @@ function tekenAccount(bericht) {
       .catch(e => tekenAccount(e.message));
     return;
   }
+  if (h.startsWith("#betaald=")) {
+    const nr = h.slice(9); history.replaceState(null, "", location.pathname);
+    haal("api/betaling/" + encodeURIComponent(nr)).then(d => laadAccount().then(() => tekenAccount(
+      d.status === "paid" ? `Dank je! Je betaling voor ${nr} is binnen.` :
+      ["open", "pending", "authorized"].includes(d.status) ? `Je betaling voor ${nr} is nog niet bevestigd. Kijk over een paar minuten nog eens.` :
+      `Je betaling voor ${nr} is niet gelukt of afgebroken. Je kunt het opnieuw proberen.`))).catch(e => tekenAccount(e.message));
+    return;
+  }
   if (h.startsWith("#herstel=")) {
     accEl.innerHTML = `<div class="accgrid"><div class="vak"><h2>Nieuw wachtwoord kiezen</h2>
       <form id="f-herstel" novalidate><label>Nieuw wachtwoord <small>(minstens 10 tekens)</small><input name="nieuw" type="password" autocomplete="new-password" minlength="10" required></label>
@@ -370,7 +386,7 @@ function tekenAccount(bericht) {
       <p class="note" style="margin:0">Besteld op ${datumNl(b.tijd)} · ${b.levering === "ophalen" ? "ophalen" : "verzenden met PostNL"}</p>
       ${regelsTabel(b.regels, b.totaal)}
       ${b.track ? `<p style="margin:0">Track &amp; trace: <a href="${esc(b.track_link)}" target="_blank" rel="noopener noreferrer">${esc(b.track)}</a></p>` : ""}
-      <p style="margin:0"><button class="btn" type="button" data-opnieuw="${esc(b.nummer)}">Opnieuw bestellen</button></p></article>`).join("")
+      <p style="margin:0">${b.betaald ? `<span class="stip goed">Betaald</span> ` : ""}${b.kan_betalen ? `<button class="btn fill" type="button" data-betaal="${esc(b.nummer)}">Nu online betalen</button> ` : ""}<button class="btn" type="button" data-opnieuw="${esc(b.nummer)}">Opnieuw bestellen</button></p></article>`).join("")
       : `<p class="leeg">Nog geen bestellingen. <a href="thuis.html">Naar de producten</a></p>`;
   } else if (accTab === "aanvragen") {
     inhoud = A.aanvragen.length ? A.aanvragen.map(r => {
@@ -382,7 +398,8 @@ function tekenAccount(bericht) {
         ${o ? `<h4 style="margin:8px 0 0">Offerte ${esc(o.nummer)}</h4>${regelsTabel(o.regels, o.totaal, o.btw_tekst)}
           <p class="note" style="margin:0">Geldig tot ${datumNl(o.geldig_tot)}${o.levertijd ? ` · levertijd ${esc(o.levertijd)}` : ""}</p>
           ${o.kan_akkoord ? `<p style="margin:0"><button class="btn fill" type="button" data-akkoord="${esc(r.nummer)}">Akkoord, maak het maar</button></p>` : ""}
-          ${o.akkoord ? `<p style="margin:0">Je gaf akkoord op ${datumNl(o.akkoord)}. Ik ga aan de slag en laat je weten wanneer het klaar is.</p>` : ""}` : ""}
+          ${o.akkoord ? `<p style="margin:0">Je gaf akkoord op ${datumNl(o.akkoord)}. Ik ga aan de slag en laat je weten wanneer het klaar is.</p>` : ""}
+          ${o.betaald ? `<p style="margin:0"><span class="stip goed">Betaald</span> op ${datumNl(o.betaald)}</p>` : o.kan_betalen ? `<p style="margin:0"><button class="btn fill" type="button" data-betaal="${esc(r.nummer)}">Nu online betalen (${euro2(o.totaal)})</button> <small>of later overmaken na de factuur</small></p>` : ""}` : ""}
         </article>`;
     }).join("") : `<p class="leeg">Nog geen aanvragen. Bereken een prijs bij <a href="op-maat.html">Op maat</a> of <a href="scan.html">Scan</a>.</p>`;
   } else {
@@ -432,6 +449,9 @@ if (accEl) {
   accEl.addEventListener("click", e => {
     const t = e.target.closest("[data-tab]"); if (t) { accTab = t.dataset.tab; tekenAccount(); return; }
     const o = e.target.closest("[data-opnieuw]"); if (o) { opnieuwBestellen(o.dataset.opnieuw); return; }
+    const bt = e.target.closest("[data-betaal]");
+    if (bt) { bt.disabled = true; stuur("api/betalen", {nummer: bt.dataset.betaal}).then(d => { location.href = d.betalen; })
+      .catch(err => { bt.disabled = false; tekenAccount(err.message); }); return; }
     if (e.target.closest("[data-uitloggen]")) { stuur("api/account/uitloggen", {}).then(laadAccount); return; }
     if (e.target.closest("[data-opnieuw-bevestig]")) { stuur("api/account/bevestig-opnieuw", {}).then(() => tekenAccount("Er is een nieuwe bevestigingsmail onderweg.")).catch(err => tekenAccount(err.message)); return; }
     const a = e.target.closest("[data-akkoord]");
@@ -460,4 +480,43 @@ if (accEl) {
   });
   if (!LIVE) setTimeout(() => { if (!LIVE) tekenAccount(); }, 2500);
 }
+
+// ------------------------------------------------------------ terug van de betaalpagina (betaald.html#W-2026-0001.token)
+const betEl = $("#betaling");
+if (betEl) {
+  const [nummer, token] = decodeURIComponent(location.hash.slice(1)).split(".");
+  let pogingen = 0;
+  const toon = (html) => { betEl.innerHTML = html; };
+  const kijk = () => {
+    if (!nummer || !token) { toon(`<p class="leeg">Deze link is niet compleet. Gebruik de link uit je bevestigingsmail, of kijk in <a href="account.html">je account</a>.</p>`); return; }
+    haal(`api/betaling/${encodeURIComponent(nummer)}?t=${encodeURIComponent(token)}`).then(d => {
+      if (d.status === "paid") {
+        toon(`<div class="leeg" role="status"><p><b>Dank je! Je betaling voor bestelling ${esc(nummer)} is binnen.</b></p>
+          <p>Totaal ${euro2(d.totaal)}. Je krijgt een bevestiging per mail. Ik ga ermee aan de slag.</p><p><a class="btn" href="index.html">Terug naar de voorpagina</a></p></div>`);
+      } else if (["open", "pending", "authorized"].includes(d.status) && pogingen++ < 5) {
+        toon(`<p class="leeg" role="status">Even kijken of je betaling voor ${esc(nummer)} binnen is…</p>`);
+        setTimeout(kijk, 3000);
+      } else if (["open", "pending", "authorized"].includes(d.status)) {
+        toon(`<div class="leeg" role="status"><p><b>Je betaling voor ${esc(nummer)} is nog niet bevestigd.</b></p>
+          <p>Soms duurt dat even. Je krijgt een mail zodra hij binnen is. Ververs deze pagina later nog eens.</p></div>`);
+      } else {
+        toon(`<div class="leeg" role="status"><p><b>${d.status === "geen" ? `Bestelling ${esc(nummer)} is nog niet betaald.` : `Je betaling voor ${esc(nummer)} is niet gelukt of afgebroken.`}</b></p>
+          <p>Totaal ${euro2(d.totaal)}. ${d.kan_opnieuw ? "Probeer het opnieuw, of maak het bedrag over met de gegevens uit je bevestigingsmail." : "Maak het bedrag over met de gegevens uit je bevestigingsmail."}</p>
+          ${d.kan_opnieuw && d.status_bestelling !== "geannuleerd" ? `<p><button class="btn fill" type="button" id="opnieuw-betalen">Online betalen</button></p><p class="ok" role="status"></p>` : ""}</div>`);
+        const knop = $("#opnieuw-betalen");
+        if (knop) knop.addEventListener("click", () => {
+          knop.disabled = true;
+          stuur("api/betalen", {nummer, token}).then(r => { location.href = r.betalen; })
+            .catch(err => { knop.disabled = false; const m = $(".ok", betEl); m.style.display = "block"; m.textContent = err.message; });
+        });
+      }
+    }).catch(err => toon(`<p class="leeg">${esc(err.message === "Niet gevonden." ? "Deze bestelling is niet gevonden. Gebruik de link uit je bevestigingsmail." : err.message)}</p>`));
+  };
+  kijk();
+}
+
+// betaalkeuze in het mandje onthouden bij het opnieuw tekenen
+document.addEventListener("change", e => {
+  if (e.target.name === "betaal") { betaalKeuze = e.target.value; const k = $("#bestel button[type=submit]"); if (k) k.textContent = betaalKeuze === "online" ? "Bestellen en betalen" : "Bestelling plaatsen"; }
+});
 })();
