@@ -151,3 +151,27 @@ label.r input{min-height:auto;width:20px;height:20px;accent-color:var(--pet)}
 @media(max-width:700px){.bar .logo{order:1}.bar .cart{order:2;margin-left:auto}.bar nav{order:3}}
 .honing{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden}
 .card .row{flex-wrap:wrap;row-gap:10px}.card .acties .btn{white-space:nowrap;padding-left:12px;padding-right:12px}
+
+/* account */
+a.acc{color:#fff;font-weight:700;text-decoration:none;white-space:nowrap;margin-left:auto}
+a.acc:hover{text-decoration:underline}
+a.acc[aria-current]{text-decoration:underline}
+.accgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;align-items:start}
+.vak{border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:12px}
+.vak h2{font-size:20px;margin:0}
+.vak form{display:grid;gap:10px;padding:0;border:0}
+.vak .ok{display:block}
+.vak .ok:empty{display:none}
+.bestelling{border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:8px}
+.bestelling .kop{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.bestelling table{width:100%;border-collapse:collapse;font-size:15px}
+.bestelling td{padding:3px 0;border-bottom:1px solid var(--line)}
+.bestelling td.n{text-align:right;white-space:nowrap}
+.stip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;background:var(--kalk);color:var(--pet2)}
+.stip.goed{background:#1f7a3a22;color:light-dark(#1f7a3a,#7fd69a)}
+.stip.weg{background:#bc090022;color:var(--red2)}
+.melding{background:var(--kalk);border-left:4px solid var(--red2);padding:12px 14px;border-radius:6px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 20px}
+.tabs button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:999px;padding:8px 16px;font:inherit;font-weight:700;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--pet);border-color:var(--pet);color:#fff}
+@media(max-width:700px){.bar .acc{order:2}.bar .cart{order:3;margin-left:0}.bar nav{order:4}}

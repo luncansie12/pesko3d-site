@@ -31,7 +31,7 @@ const BRON = {zigbee: ["zigbee", "zigbee-din"], sensor: ["sensor"], sensorc: ["s
   nfchanger: ["nfchanger"], hanger: ["hanger"], nfckaart: ["nfckaart"], standaard: ["standaard"],
   licht20: ["licht20-ww", "licht20-rgb"], licht40: ["licht40-ww", "licht40-rgb"]};
 P.forEach(p => p.v.forEach((v, i) => { v[3] = BRON[p.id][i]; v[4] = false; v[5] = 0; }));
-let LIVE = false;                                 // true = winkelserver gevonden
+let LIVE = false, ACC = null;   // ACC: het ingelogde account (of {ingelogd: false})                                 // true = winkelserver gevonden
 const leverbaar = v => !v[4], eersteLeverbaar = p => p.v.findIndex(leverbaar), teKoop = p => eersteLeverbaar(p) >= 0;
 let LOGO_OPMAAK = 2500; const LOGO_GRATIS_VANAF = 50;
 // PostNL-consumententarieven, online frankering (tarievenboekje 12 juli 2026; vanaf 1 januari 2027 het nieuwe boekje).
@@ -120,6 +120,7 @@ const tekenMandje = () => {
   const oud = {}; $$("#bestel [name]", mandEl).forEach(el => { oud[el.name] = el.value; });
   tekenMandje2();
   $$("#bestel [name]", mandEl).forEach(el => { if (oud[el.name]) el.value = oud[el.name]; });
+  vulUitAccount($("#bestel", mandEl));
 };
 const tekenMandje2 = () => {
   const m = lees();
@@ -148,6 +149,8 @@ const tekenMandje2 = () => {
      <div class="two"><label>Naam<input name="naam" autocomplete="name" required></label><label>E-mail<input name="email" type="email" autocomplete="email" required></label></div>
      ${verzending !== "ophalen" ? `<label>${verzending === "punt" ? "Je adres (voor het dichtstbijzijnde PostNL-punt)" : "Bezorgadres"}<textarea name="adres" autocomplete="street-address" style="min-height:80px" placeholder="Straat en huisnummer, postcode en plaats"></textarea></label>` : ""}
      <label>Telefoon <span style="font-weight:400;color:var(--soft)">(niet verplicht)</span><input name="telefoon" type="tel" autocomplete="tel"></label>
+     ${ACC && ACC.ingelogd && !ACC.adres && verzending !== "ophalen" ? `<label class="r"><input type="checkbox" name="onthoud" value="1" checked> Adres onthouden in mijn account</label>` : ""}
+     ${LIVE && !(ACC && ACC.ingelogd) ? `<p class="note" style="margin:0">Heb je een account? <a href="account.html">Log in</a> en je gegevens staan er al. Volg daarna je bestelling online.</p>` : ""}
      <label>Opmerking <span style="font-weight:400;color:var(--soft)">(bijv. kleur of logo)</span><textarea name="opm" style="min-height:70px"></textarea></label>
      <label class="honing" aria-hidden="true">Laat leeg<input name="website" tabindex="-1" autocomplete="off"></label>
      <button class="btn fill" type="submit">Bestelling plaatsen</button>
@@ -178,11 +181,11 @@ if (mandEl) {
     if (!LIVE) { ok.textContent = `Dank je, ${naam}. Dit is een voorbeeldsite: je bestelling van ${euro2(b.totaal)} is niet echt geplaatst en er is niets betaald.`; return; }
     const knop = $("button[type=submit]", f); knop.disabled = true; ok.textContent = "Bezig met versturen…";
     stuur("api/bestelling", {naam, email: mail, telefoon: f.telefoon.value, adres: f.adres ? f.adres.value : "", levering: verzending,
-      opmerking: f.opm.value, website: f.website.value, regels: b.regels.map(r => ({bron: r.p.v[r.v][3], aantal: r.q}))})
+      opmerking: f.opm.value, website: f.website.value, onthoud: !!(f.onthoud && f.onthoud.checked), regels: b.regels.map(r => ({bron: r.p.v[r.v][3], aantal: r.q}))})
       .then(d => {
         bewaar([]);
         mandEl.innerHTML = `<div class="leeg" style="grid-column:1/-1" role="status"><p><b>Dank je, ${esc(naam)}! Je bestelling ${esc(d.nummer)} is binnen.</b></p>
-          <p>Totaal ${euro2(d.totaal)}. Je krijgt binnen 1 werkdag een bevestiging met de betaalgegevens op ${esc(mail)}. Bewaar je bestelnummer.</p>
+          <p>Totaal ${euro2(d.totaal)}. Je krijgt binnen 1 werkdag een bevestiging met de betaalgegevens op ${esc(ACC && ACC.ingelogd ? ACC.email : mail)}. ${ACC && ACC.ingelogd ? `Je volgt je bestelling in <a href="account.html">je account</a>.` : "Bewaar je bestelnummer."}</p>
           <p><a class="btn" href="index.html">Terug naar de voorpagina</a></p></div>`;
         mandEl.scrollIntoView();
       })
@@ -268,7 +271,7 @@ $$("form.aanvraag").forEach(f => f.addEventListener("submit", e => {
   if (!f.bericht.value.trim() && !f.berekening.value) { ok.textContent = "Schrijf kort wat je zoekt."; return; }
   const knop = $("button[type=submit]", f); knop.disabled = true; ok.textContent = "Bezig met versturen…";
   stuur("api/aanvraag", {soort: f.dataset.soort, naam, email: mail, bericht: f.bericht.value, berekening: f.berekening.value, website: f.website.value})
-    .then(d => { f.reset(); const p = $("[data-berekening]", f); if (p) p.hidden = true;
+    .then(d => { f.reset(); vulUitAccount(f); const p = $("[data-berekening]", f); if (p) p.hidden = true;
       ok.textContent = `Dank je, ${naam}! Je ${wat} (${d.nummer}) is binnen. Je hoort binnen 2 werkdagen van me op ${mail}.`; })
     .catch(err => { ok.textContent = err.message; })
     .finally(() => { knop.disabled = false; });
@@ -293,5 +296,168 @@ fetch("api/catalogus", {cache: "no-store"}).then(r => r.ok ? r.json() : null).th
   LIVE = true;
   const demo = $("#demo"); if (demo) demo.textContent = "Testwinkel: bestellingen en aanvragen komen echt in de administratie, maar er wordt nog niets geleverd of betaald.";
   tekenKaarten(); toonTeller(); if (mandEl) tekenMandje();
+  laadAccount();
 }).catch(() => {});
+
+// ------------------------------------------------------------ klantaccount (alleen met de winkelserver erachter)
+function haal(pad) {
+  return fetch(pad, {cache: "no-store"}).then(r => r.json().then(d => { if (!r.ok) throw new Error(d.fout || "Er ging iets mis."); return d; }));
+}
+function vulUitAccount(f) {
+  if (!f || !ACC || !ACC.ingelogd) return;
+  const zet = (naam, waarde) => { if (f[naam] && !f[naam].value && waarde) f[naam].value = waarde; };
+  zet("naam", ACC.naam); zet("telefoon", ACC.telefoon); zet("adres", ACC.adres);
+  if (f.email) { f.email.value = ACC.email; f.email.readOnly = true; f.email.title = "Het e-mailadres van je account"; }
+}
+function laadAccount() {
+  return haal("api/account").then(d => {
+    ACC = d;
+    const a = $("#acc");
+    if (a) { a.hidden = false; a.textContent = d.ingelogd ? "Mijn account" : "Inloggen"; if (location.pathname.endsWith("account.html")) a.setAttribute("aria-current", "page"); }
+    if (mandEl) tekenMandje();
+    $$("form.aanvraag").forEach(vulUitAccount);
+    if (accEl) tekenAccount();
+  }).catch(() => {});
+}
+
+const accEl = $("#account");
+let accTab = "bestellingen";
+const formData = f => Object.fromEntries([...new FormData(f)].map(([k, v]) => [k, typeof v === "string" ? v : ""]));
+const regelsTabel = (regels, totaal, extra = "") => `<table><tbody>${regels.map(r => `<tr><td>${String(r.aantal).replace(".", ",")} × ${esc(r.naam || r.omschrijving)}</td><td class="n">${euro2(Math.round(r.prijs * r.aantal))}</td></tr>`).join("")}
+  <tr><td><b>Totaal</b>${extra ? ` <small>${esc(extra)}</small>` : ""}</td><td class="n"><b>${euro2(totaal)}</b></td></tr></tbody></table>`;
+const datumNl = t => t ? new Date(t.replace(" ", "T")).toLocaleDateString("nl-NL", {day: "numeric", month: "long", year: "numeric"}) : "";
+const stipKlasse = s => ({geleverd: "goed", klaar: "goed", geannuleerd: "weg", akkoord: "goed", afgewezen: "weg"}[s] || "");
+
+function tekenAccount(bericht) {
+  if (!LIVE) { accEl.innerHTML = `<p class="leeg">Accounts werken alleen in de echte winkel, niet op deze voorbeeldsite.</p>`; return; }
+  const h = location.hash;
+  if (h.startsWith("#bevestig=")) {
+    const t = h.slice(10); history.replaceState(null, "", location.pathname);
+    stuur("api/account/bevestig", {token: t}).then(() => laadAccount().then(() => tekenAccount("Je e-mailadres is bevestigd. Je eerdere bestellingen met dit adres staan nu ook in je account.")))
+      .catch(e => tekenAccount(e.message));
+    return;
+  }
+  if (h.startsWith("#herstel=")) {
+    accEl.innerHTML = `<div class="accgrid"><div class="vak"><h2>Nieuw wachtwoord kiezen</h2>
+      <form id="f-herstel" novalidate><label>Nieuw wachtwoord <small>(minstens 10 tekens)</small><input name="nieuw" type="password" autocomplete="new-password" minlength="10" required></label>
+      <button class="btn fill" type="submit">Opslaan en inloggen</button><div class="ok" role="status"></div></form></div></div>`;
+    return;
+  }
+  const melding = bericht ? `<p class="melding" role="status">${esc(bericht)}</p>` : "";
+  if (!ACC || !ACC.ingelogd) {
+    accEl.innerHTML = `${melding}<div class="accgrid">
+     <div class="vak"><h2>Inloggen</h2>
+      <form id="f-in" novalidate><label>E-mail<input name="email" type="email" autocomplete="email" required></label>
+       <label>Wachtwoord<input name="wachtwoord" type="password" autocomplete="current-password" required></label>
+       <button class="btn fill" type="submit">Inloggen</button><div class="ok" role="status"></div></form>
+      <details><summary>Wachtwoord vergeten?</summary>
+       <form id="f-vergeten" novalidate style="margin-top:10px"><label>Je e-mailadres<input name="email" type="email" autocomplete="email" required></label>
+        <button class="btn" type="submit">Stuur een link</button><div class="ok" role="status"></div></form></details></div>
+     <div class="vak"><h2>Account maken</h2>
+      <p style="margin:0">Met een account zie je je bestellingen en track &amp; trace, volg je je aanvragen en offertes, en bestel je met één klik opnieuw. Je adres hoef je maar één keer in te vullen.</p>
+      <form id="f-nieuw" novalidate><label>Naam<input name="naam" autocomplete="name" required></label>
+       <label>E-mail<input name="email" type="email" autocomplete="email" required></label>
+       <label>Wachtwoord <small>(minstens 10 tekens)</small><input name="wachtwoord" type="password" autocomplete="new-password" minlength="10" required></label>
+       <label class="honing" aria-hidden="true">Laat leeg<input name="website" tabindex="-1" autocomplete="off"></label>
+       <button class="btn fill" type="submit">Account maken</button><div class="ok" role="status"></div></form></div></div>`;
+    return;
+  }
+  const A = ACC, tab = (id, naam, n) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${accTab === id}">${naam}${n ? ` (${n})` : ""}</button>`;
+  let inhoud = "";
+  if (accTab === "bestellingen") {
+    inhoud = A.bestellingen.length ? A.bestellingen.map(b => `<article class="bestelling">
+      <div class="kop"><h3 style="margin:0">${esc(b.nummer)}</h3><span class="stip ${stipKlasse(b.status)}">${esc(b.status_tekst)}</span></div>
+      <p class="note" style="margin:0">Besteld op ${datumNl(b.tijd)} · ${b.levering === "ophalen" ? "ophalen" : "verzenden met PostNL"}</p>
+      ${regelsTabel(b.regels, b.totaal)}
+      ${b.track ? `<p style="margin:0">Track &amp; trace: <a href="${esc(b.track_link)}" target="_blank" rel="noopener noreferrer">${esc(b.track)}</a></p>` : ""}
+      <p style="margin:0"><button class="btn" type="button" data-opnieuw="${esc(b.nummer)}">Opnieuw bestellen</button></p></article>`).join("")
+      : `<p class="leeg">Nog geen bestellingen. <a href="thuis.html">Naar de producten</a></p>`;
+  } else if (accTab === "aanvragen") {
+    inhoud = A.aanvragen.length ? A.aanvragen.map(r => {
+      const o = r.offerte;
+      return `<article class="bestelling"><div class="kop"><h3 style="margin:0">${esc(r.soort)} · ${esc(r.nummer)}</h3>
+        <span class="stip ${o ? stipKlasse(o.akkoord ? "akkoord" : o.status) : ""}">${!o ? "Offerte volgt" : o.akkoord ? "Akkoord gegeven" : {verstuurd: "Offerte klaar", akkoord: "Akkoord", afgewezen: "Afgewezen"}[o.status]}</span></div>
+        <p class="note" style="margin:0">Aangevraagd op ${datumNl(r.tijd)}</p>
+        ${r.berekening ? `<p style="margin:0"><small>${esc(r.berekening)}</small></p>` : ""}${r.bericht ? `<p style="margin:0;white-space:pre-line">${esc(r.bericht)}</p>` : ""}
+        ${o ? `<h4 style="margin:8px 0 0">Offerte ${esc(o.nummer)}</h4>${regelsTabel(o.regels, o.totaal, o.btw_tekst)}
+          <p class="note" style="margin:0">Geldig tot ${datumNl(o.geldig_tot)}${o.levertijd ? ` · levertijd ${esc(o.levertijd)}` : ""}</p>
+          ${o.kan_akkoord ? `<p style="margin:0"><button class="btn fill" type="button" data-akkoord="${esc(r.nummer)}">Akkoord, maak het maar</button></p>` : ""}
+          ${o.akkoord ? `<p style="margin:0">Je gaf akkoord op ${datumNl(o.akkoord)}. Ik ga aan de slag en laat je weten wanneer het klaar is.</p>` : ""}` : ""}
+        </article>`;
+    }).join("") : `<p class="leeg">Nog geen aanvragen. Bereken een prijs bij <a href="op-maat.html">Op maat</a> of <a href="scan.html">Scan</a>.</p>`;
+  } else {
+    inhoud = `<div class="accgrid">
+     <div class="vak"><h2>Mijn gegevens</h2><form id="f-gegevens" novalidate>
+      <label>Naam<input name="naam" autocomplete="name" value="${esc(A.naam)}" required></label>
+      <label>E-mail<input value="${esc(A.email)}" readonly></label>
+      <label>Telefoon<input name="telefoon" type="tel" autocomplete="tel" value="${esc(A.telefoon)}"></label>
+      <label>Adres<textarea name="adres" autocomplete="street-address" style="min-height:80px" placeholder="Straat en huisnummer, postcode en plaats">${esc(A.adres)}</textarea></label>
+      <label>Bedrijf <small>(niet verplicht)</small><input name="bedrijf" autocomplete="organization" value="${esc(A.bedrijf)}"></label>
+      <div class="two"><label>KvK-nummer<input name="kvk" value="${esc(A.kvk)}"></label><label>Btw-nummer<input name="btw" value="${esc(A.btw)}"></label></div>
+      <button class="btn fill" type="submit">Opslaan</button><div class="ok" role="status"></div></form></div>
+     <div class="vak"><h2>Wachtwoord wijzigen</h2><form id="f-wachtwoord" novalidate>
+      <label>Huidig wachtwoord<input name="oud" type="password" autocomplete="current-password" required></label>
+      <label>Nieuw wachtwoord <small>(minstens 10 tekens)</small><input name="nieuw" type="password" autocomplete="new-password" minlength="10" required></label>
+      <button class="btn" type="submit">Wijzigen</button><div class="ok" role="status"></div></form>
+      <p class="note" style="margin:0">Na het wijzigen word je op je andere apparaten uitgelogd.</p>
+      <h2 style="margin-top:12px">Account verwijderen</h2>
+      <details><summary>Mijn account en gegevens verwijderen</summary><form id="f-verwijder" novalidate style="margin-top:10px">
+       <p style="margin:0">Je account, je gegevens en je bestelgeschiedenis op de site worden gewist. Facturen bewaar ik wel, want dat moet wettelijk (7 jaar).</p>
+       <label>Wachtwoord ter bevestiging<input name="wachtwoord" type="password" autocomplete="current-password" required></label>
+       <button class="btn" type="submit" style="border-color:var(--red2);color:var(--red2)">Definitief verwijderen</button><div class="ok" role="status"></div></form></details></div></div>`;
+  }
+  accEl.innerHTML = `${melding}
+    ${A.bevestigd ? "" : `<p class="melding">Bevestig je e-mailadres met de link in je mail; daarna zie je ook eerdere bestellingen met ${esc(A.email)}. <button class="btn" type="button" data-opnieuw-bevestig>Stuur de mail opnieuw</button></p>`}
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><p style="margin:0">Ingelogd als <b>${esc(A.naam)}</b> (${esc(A.email)})</p><button class="btn" type="button" data-uitloggen>Uitloggen</button></div>
+    <div class="tabs" role="tablist">${tab("bestellingen", "Bestellingen", A.bestellingen.length)}${tab("aanvragen", "Aanvragen en offertes", A.aanvragen.length)}${tab("gegevens", "Gegevens")}</div>
+    <div style="display:grid;gap:16px">${inhoud}</div>`;
+}
+
+function opnieuwBestellen(nummer) {
+  const b = ACC.bestellingen.find(x => x.nummer === nummer); if (!b) return;
+  const m = lees(), mis = [];
+  b.regels.forEach(r => {
+    if (!r.bron || r.bron === "logo-opmaak") return;
+    const p = P.find(x => x.v.some(v => v[3] === r.bron)), vi = p ? p.v.findIndex(v => v[3] === r.bron) : -1;
+    if (!p || !leverbaar(p.v[vi])) { mis.push(r.naam); return; }
+    const al = m.find(x => x.id === p.id && x.v === vi);
+    if (al) al.q = Math.min(999, al.q + r.aantal); else m.push({id: p.id, v: vi, q: r.aantal});
+  });
+  bewaar(m);
+  if (mis.length) alert("Niet meer te koop, dus niet in je mandje gezet: " + mis.join(", "));
+  location.href = "mandje.html";
+}
+
+if (accEl) {
+  accEl.addEventListener("click", e => {
+    const t = e.target.closest("[data-tab]"); if (t) { accTab = t.dataset.tab; tekenAccount(); return; }
+    const o = e.target.closest("[data-opnieuw]"); if (o) { opnieuwBestellen(o.dataset.opnieuw); return; }
+    if (e.target.closest("[data-uitloggen]")) { stuur("api/account/uitloggen", {}).then(laadAccount); return; }
+    if (e.target.closest("[data-opnieuw-bevestig]")) { stuur("api/account/bevestig-opnieuw", {}).then(() => tekenAccount("Er is een nieuwe bevestigingsmail onderweg.")).catch(err => tekenAccount(err.message)); return; }
+    const a = e.target.closest("[data-akkoord]");
+    if (a && confirm("Ga je akkoord met deze offerte? Dan ga ik voor je aan de slag.")) {
+      a.disabled = true;
+      stuur("api/account/akkoord", {nummer: a.dataset.akkoord}).then(() => laadAccount().then(() => tekenAccount("Dank je! Je akkoord is binnen.")))
+        .catch(err => { a.disabled = false; tekenAccount(err.message); });
+    }
+  });
+  accEl.addEventListener("submit", e => {
+    e.preventDefault();
+    const f = e.target, ok = $(".ok", f), d = formData(f), knop = $("button[type=submit]", f);
+    const acties = {
+      "f-in": () => stuur("api/account/inloggen", d).then(() => laadAccount()),
+      "f-nieuw": () => stuur("api/account/registreer", d).then(() => laadAccount().then(() => tekenAccount("Welkom! Je account is gemaakt. Bevestig nog even je e-mailadres met de link in je mail."))),
+      "f-vergeten": () => stuur("api/account/vergeten", d).then(() => { ok.textContent = "Als er een account met dit e-mailadres is, staat er een mail met een link onderweg."; }),
+      "f-herstel": () => stuur("api/account/herstel", {token: location.hash.slice(9), nieuw: d.nieuw}).then(() => { history.replaceState(null, "", location.pathname); return laadAccount().then(() => tekenAccount("Je nieuwe wachtwoord is opgeslagen en je bent ingelogd.")); }),
+      "f-gegevens": () => stuur("api/account/gegevens", d).then(() => laadAccount().then(() => tekenAccount("Je gegevens zijn opgeslagen."))),
+      "f-wachtwoord": () => stuur("api/account/wachtwoord", d).then(() => { f.reset(); ok.textContent = "Je wachtwoord is gewijzigd."; }),
+      "f-verwijder": () => stuur("api/account/verwijder", d).then(() => laadAccount().then(() => tekenAccount("Je account is verwijderd."))),
+    };
+    if (!acties[f.id]) return;
+    if (f.id === "f-verwijder" && !confirm("Weet je het zeker? Dit kan niet ongedaan worden.")) return;
+    knop.disabled = true; ok.textContent = "Even geduld…";
+    acties[f.id]().catch(err => { ok.textContent = err.message; }).finally(() => { if (document.contains(knop)) knop.disabled = false; });
+  });
+  if (!LIVE) setTimeout(() => { if (!LIVE) tekenAccount(); }, 2500);
+}
 })();
