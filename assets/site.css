@@ -149,3 +149,5 @@ label.r input{min-height:auto;width:20px;height:20px;accent-color:var(--pet)}
 @media(max-width:600px){.kaarten2{grid-template-columns:1fr}.regel{grid-template-columns:64px minmax(0,1fr)}.regel img{width:64px;height:48px}.regel .r2{grid-column:1/-1}}
 [hidden]{display:none!important}
 @media(max-width:700px){.bar .logo{order:1}.bar .cart{order:2;margin-left:auto}.bar nav{order:3}}
+.honing{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden}
+.card .row{flex-wrap:wrap;row-gap:10px}.card .acties .btn{white-space:nowrap;padding-left:12px;padding-right:12px}

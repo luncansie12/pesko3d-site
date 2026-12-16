@@ -1,7 +1,9 @@
-/* Pesko3D-voorbeeldsite: producten, winkelmandje en rekenhulpen. Geen server: het mandje staat in localStorage. */
+/* Pesko3D-site: producten, winkelmandje en rekenhulpen. Het mandje staat in localStorage.
+   Staat de winkelserver erachter (container 105, /api/), dan komen prijzen en voorraad uit de administratie
+   en gaan bestellingen en aanvragen echt naar de administratie. Zonder server (GitHub Pages) blijft het een demo. */
 (() => {
 "use strict";
-// v: varianten [naam, prijs in centen, prijs vanaf 25 stuks (0 = geen)]; b: past als brievenbuspakje; f: uitgelicht op de voorpagina
+// v: varianten [naam, prijs in centen, prijs vanaf 25 stuks (0 = geen), bron, niet leverbaar, voorraad] (de laatste drie vult het script); b: past als brievenbuspakje; f: uitgelicht op de voorpagina
 const P = [
  {id:"zigbee",f:1,b:1,g:"Thuis",n:"Zigbee-stickhouder",img:"img/zigbee-houder.png",v:[["Houder",1295,0],["Met DIN-rail-clip",1595,0]],k:["Voor Sonoff ZBDongle-E, HA Connect ZBT-1 of jouw maat","Schroeven, magneten, tape of DIN-rail","Met klik-clip voor DIN-rail + € 3"],d:"Houd je Zigbee-stick uit de buurt van de storing van je USB 3-poorten. De stick schuift er van boven in, met de antenne omhoog en de kabel onderuit."},
  {id:"sensor",b:1,g:"Thuis",n:"Sensorkastje C3 (behuizing)",img:"img/sensorkastje.png",v:[["Behuizing",1495,0]],k:["Voor ESP32-C3 SuperMini","Aparte kamer voor de temperatuursensor","Gaten voor PIR, lichtsensor en LED"],d:"Het kastje voor je eigen ESPHome-sensor. De temperatuursensor zit in een eigen geventileerde kamer, zodat de ESP32 de meting niet opwarmt. Geleverd zonder elektronica."},
@@ -22,8 +24,24 @@ const P = [
  {id:"licht20",g:"Zakelijk",n:"Verlicht logobord 20 cm",img:"img/promo-lichtbord20.png",v:[["Warm wit, USB-C",4900,3500],["RGB met app (WLED)",6900,4900]],k:["200 × 80 mm, voor balie of etalage","Warm wit of RGB met app","Ophangen of neerzetten"],d:"Je logo licht op in het donker. Kies warm wit (USB-C, 5 V) of RGB met een ESP32 en WLED, te bedienen met een app of Home Assistant."},
  {id:"licht40",g:"Zakelijk",n:"Verlicht logobord 40 cm",img:"img/promo-lichtbord40.png",v:[["Warm wit, USB-C",10900,8500],["RGB met app (WLED)",12900,9900]],k:["400 × 160 mm, voor wand of raam","Warm wit of RGB met app","In delen geprint, strak gekoppeld"],d:"De grote versie voor aan de muur of in de etalage. Bak en paneel zijn in twee helften geprint en stevig gekoppeld."},
 ];
-const LOGO_OPMAAK = 2500, LOGO_GRATIS_VANAF = 50;
-const VERZEND = {brievenbus: 495, pakket: 795, gratisVanaf: 7500};   // voorbeeldtarieven
+// sleutel ('bron') van elke variant in de administratie
+const BRON = {zigbee: ["zigbee", "zigbee-din"], sensor: ["sensor"], sensorc: ["sensor-compleet"],
+  rackkit: ["rackkit-2u", "rackkit-4u", "rackkit-6u", "rackkit-8u"], rack: ["rack-2u-tiny"], dell1u: ["dell1u"], pi5: ["pi5"],
+  plank: ["plank"], keystone: ["keystone"], kabel: ["kabel"], vent: ["vent"], blind: ["blind1u", "blind2u"],
+  nfchanger: ["nfchanger"], hanger: ["hanger"], nfckaart: ["nfckaart"], standaard: ["standaard"],
+  licht20: ["licht20-ww", "licht20-rgb"], licht40: ["licht40-ww", "licht40-rgb"]};
+P.forEach(p => p.v.forEach((v, i) => { v[3] = BRON[p.id][i]; v[4] = false; v[5] = 0; }));
+let LIVE = false;                                 // true = winkelserver gevonden
+const leverbaar = v => !v[4], eersteLeverbaar = p => p.v.findIndex(leverbaar), teKoop = p => eersteLeverbaar(p) >= 0;
+let LOGO_OPMAAK = 2500; const LOGO_GRATIS_VANAF = 50;
+// PostNL-consumententarieven, online frankering (tarievenboekje 12 juli 2026; vanaf 1 januari 2027 het nieuwe boekje).
+// thuis = bezorgd op huisadres, punt = bezorgd bij een PostNL-punt. Brievenbuspakje+ t/m 2 kg, 38 × 26,5 × 3,2 cm.
+let POSTNL = new Date() >= new Date(2027, 0, 1)
+  ? {brievenbus: {thuis: 460, punt: 460}, klein: {thuis: 645, punt: 595}, pakket: {thuis: 765, punt: 715}}
+  : {brievenbus: {thuis: 455, punt: 455}, klein: {thuis: 635, punt: 585}, pakket: {thuis: 745, punt: 695}};
+const SOORT_NAAM = {brievenbus: "brievenbuspakje", klein: "klein pakket", pakket: "pakket"};
+const GROOT = ["rackkit", "licht40"];            // te groot voor een klein pakket (t/m 3 kg)
+let GRATIS_VANAF = 7500;
 // rekenhulp: zelfde formule als de administratie (machine € 0,20/u, 5 % mislukt, € 25/u werk, 50 % marge, minimaal € 5)
 const R = {machine: 20, mislukt: 5, uurloon: 2500, marge: 50, min: 500, ontwerp: 5000, scan: 6000};
 
@@ -35,7 +53,7 @@ const vind = id => P.find(x => x.id === id);
 
 // ------------------------------------------------------------ mandje
 const SLEUTEL = "pesko3d-mandje";
-const lees = () => { try { const m = JSON.parse(localStorage.getItem(SLEUTEL) || "[]"); return Array.isArray(m) ? m.filter(r => vind(r.id) && vind(r.id).v[r.v]) : []; } catch (e) { return []; } };
+const lees = () => { try { const m = JSON.parse(localStorage.getItem(SLEUTEL) || "[]"); return Array.isArray(m) ? m.filter(r => vind(r.id) && vind(r.id).v[r.v] && leverbaar(vind(r.id).v[r.v])) : []; } catch (e) { return []; } };
 const bewaar = m => { try { localStorage.setItem(SLEUTEL, JSON.stringify(m)); } catch (e) {} toonTeller(); };
 const toonTeller = () => { const n = lees().reduce((s, r) => s + r.q, 0), c = $("#cart"); if (c) c.textContent = "Mandje " + n; };
 const stukprijs = (p, v, q) => { const [, prijs, p25] = p.v[v]; return p25 && q >= 25 ? p25 : prijs; };
@@ -49,21 +67,24 @@ const voegToe = (id, v, q) => {
 };
 
 // ------------------------------------------------------------ productkaarten en venster
-const vanaf = p => p.v.length > 1 ? `<small>vanaf</small> ${euro(Math.min(...p.v.map(v => v[1])))}` : euro(p.v[0][1]);
-const kaart = p => `<article class="card"><img src="${p.img}" alt="CAD-render van ${esc(p.n)}" loading="lazy"><div class="in"><span class="tag">${p.g}</span><h3>${esc(p.n)}</h3><ul>${p.k.map(k => `<li>${esc(k)}</li>`).join("")}</ul><div class="row"><span class="price">${vanaf(p)}</span><span class="acties"><button class="btn" type="button" data-bekijk="${p.id}">Bekijken</button>${p.v.length === 1 ? `<button class="btn fill" type="button" data-snel="${p.id}" aria-label="${esc(p.n)} in mandje">+ Mandje</button>` : ""}</span></div></div></article>`;
-$$("[data-groep]").forEach(g => { const w = g.dataset.groep; g.innerHTML = P.filter(p => w === "uitgelicht" ? p.f : p.g === w).map(kaart).join(""); });
+const vanaf = p => { const vs = p.v.filter(leverbaar); return vs.length > 1 ? `<small>vanaf</small> ${euro(Math.min(...vs.map(v => v[1])))}` : euro(vs[0][1]); };
+const kaart = p => `<article class="card"><img src="${p.img}" alt="CAD-render van ${esc(p.n)}" loading="lazy"><div class="in"><span class="tag">${p.g}</span><h3>${esc(p.n)}</h3><ul>${p.k.map(k => `<li>${esc(k)}</li>`).join("")}</ul><div class="row"><span class="price">${vanaf(p)}</span><span class="acties"><button class="btn" type="button" data-bekijk="${p.id}">Bekijken</button>${p.v.filter(leverbaar).length === 1 ? `<button class="btn fill" type="button" data-snel="${p.id}" aria-label="${esc(p.n)} in mandje">+ Mandje</button>` : ""}</span></div></div></article>`;
+const tekenKaarten = () => $$("[data-groep]").forEach(g => { const w = g.dataset.groep; g.innerHTML = P.filter(p => teKoop(p) && (w === "uitgelicht" ? p.f : p.g === w)).map(kaart).join("") || `<p class="note">Op dit moment niets te koop in deze groep.</p>`; });
+tekenKaarten();
 
 const dlg = $("#dlg"); let cur = null;
 const staffelTekst = () => {
   if (!cur) return;
   const v = +($("input[name=var]:checked", dlg) || {value: 0}).value, q = Math.max(1, +$("#dq").value || 1), p25 = cur.v[v][2];
-  $("#dstaf").textContent = p25 ? (q >= 25 ? `Staffelprijs: ${euro2(p25)} per stuk, samen ${euro2(p25 * q)}.` : `Vanaf 25 stuks ${euro2(p25)} per stuk.`) : `Samen ${euro2(cur.v[v][1] * q)}.`;
+  const lever = !LIVE ? "" : cur.v[v][5] >= q ? " Op voorraad: binnen 1 werkdag verzonden." : " Wordt voor je geprint: binnen 3 werkdagen verzonden.";
+  $("#dstaf").textContent = (p25 ? (q >= 25 ? `Staffelprijs: ${euro2(p25)} per stuk, samen ${euro2(p25 * q)}.` : `Vanaf 25 stuks ${euro2(p25)} per stuk.`) : `Samen ${euro2(cur.v[v][1] * q)}.`) + lever;
 };
 const open = id => {
   cur = vind(id); if (!cur) return;
   $("#di").src = cur.img; $("#di").alt = "CAD-render van " + cur.n; $("#dt").textContent = cur.n; $("#dd").textContent = cur.d;
   $("#ds").innerHTML = cur.k.map(k => `<li>${esc(k)}</li>`).join("");
-  $("#dv").innerHTML = cur.v.map((v, i) => `<label><input type="radio" name="var" value="${i}"${i ? "" : " checked"}> ${esc(v[0])} · <b>${euro(v[1])}</b></label>`).join("");
+  const eerste = eersteLeverbaar(cur);
+  $("#dv").innerHTML = cur.v.map((v, i) => `<label><input type="radio" name="var" value="${i}"${i === eerste ? " checked" : ""}${leverbaar(v) ? "" : " disabled"}> ${esc(v[0])} · <b>${leverbaar(v) ? euro(v[1]) : "nu niet leverbaar"}</b></label>`).join("");
   $("#dv").hidden = cur.v.length < 2; $("#dq").value = 1; staffelTekst();
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
 };
@@ -78,7 +99,7 @@ if (dlg) {
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-bekijk]"); if (b) open(b.dataset.bekijk);
-  const s = e.target.closest("[data-snel]"); if (s) voegToe(s.dataset.snel, 0, 1);
+  const s = e.target.closest("[data-snel]"); if (s) voegToe(s.dataset.snel, eersteLeverbaar(vind(s.dataset.snel)), 1);
 });
 
 // ------------------------------------------------------------ mandjepagina
@@ -90,11 +111,17 @@ const berekenMandje = m => {
   const zak = regels.filter(r => r.p.g === "Zakelijk").reduce((a, r) => a + r.q, 0);
   const opmaak = zak && zak < LOGO_GRATIS_VANAF ? LOGO_OPMAAK : 0;
   const brief = regels.every(r => r.p.b) && regels.reduce((a, r) => a + r.q, 0) <= 3;
-  const verzendSoort = brief ? "brievenbus" : "pakket";
-  const verzendKost = verzending === "ophalen" || sub >= VERZEND.gratisVanaf ? 0 : VERZEND[verzendSoort];
+  const verzendSoort = brief ? "brievenbus" : regels.some(r => GROOT.includes(r.p.id)) ? "pakket" : "klein";
+  const tarief = POSTNL[verzendSoort];
+  const verzendKost = verzending === "ophalen" || sub >= GRATIS_VANAF ? 0 : tarief[verzending];
   return {regels, sub, zak, opmaak, verzendSoort, verzendKost, totaal: sub + opmaak + verzendKost};
 };
 const tekenMandje = () => {
+  const oud = {}; $$("#bestel [name]", mandEl).forEach(el => { oud[el.name] = el.value; });
+  tekenMandje2();
+  $$("#bestel [name]", mandEl).forEach(el => { if (oud[el.name]) el.value = oud[el.name]; });
+};
+const tekenMandje2 = () => {
   const m = lees();
   if (!m.length) { mandEl.innerHTML = `<div class="leeg" style="grid-column:1/-1"><p><b>Je mandje is leeg.</b></p><p><a class="btn fill" href="thuis.html">Naar de producten</a></p></div>`; return; }
   const b = berekenMandje(m);
@@ -109,15 +136,20 @@ const tekenMandje = () => {
     ${b.zak ? `<div class="lijn"><span>Opmaak logo (eenmalig)${b.opmaak ? "" : " · gratis vanaf 50 stuks"}</span><b>${b.opmaak ? euro2(b.opmaak) : "gratis"}</b></div>` : ""}
     <fieldset><legend>Bezorgen of ophalen</legend>
      <label class="r"><input type="radio" name="bez" value="ophalen"${verzending === "ophalen" ? " checked" : ""}> Ophalen in Overijssel · gratis</label>
-     <label class="r"><input type="radio" name="bez" value="verzenden"${verzending === "verzenden" ? " checked" : ""}> Verzenden met PostNL (${b.verzendSoort === "brievenbus" ? "brievenbuspakje" : "pakket"}) · ${b.sub >= VERZEND.gratisVanaf ? "gratis" : euro2(VERZEND[b.verzendSoort])}</label>
-     ${b.sub < VERZEND.gratisVanaf ? `<span class="note" style="margin:0">Gratis verzending vanaf ${euro(VERZEND.gratisVanaf)}: nog ${euro2(VERZEND.gratisVanaf - b.sub)}.</span>` : ""}
+     ${b.verzendSoort === "brievenbus"
+       ? `<label class="r"><input type="radio" name="bez" value="thuis"${verzending !== "ophalen" ? " checked" : ""}> PostNL brievenbuspakje · ${b.sub >= GRATIS_VANAF ? "gratis" : euro2(POSTNL.brievenbus.thuis)}</label>`
+       : `<label class="r"><input type="radio" name="bez" value="thuis"${verzending === "thuis" ? " checked" : ""}> PostNL ${SOORT_NAAM[b.verzendSoort]}, thuisbezorgd · ${b.sub >= GRATIS_VANAF ? "gratis" : euro2(POSTNL[b.verzendSoort].thuis)}</label>
+     <label class="r"><input type="radio" name="bez" value="punt"${verzending === "punt" ? " checked" : ""}> PostNL ${SOORT_NAAM[b.verzendSoort]}, ophalen bij PostNL-punt · ${b.sub >= GRATIS_VANAF ? "gratis" : euro2(POSTNL[b.verzendSoort].punt)}</label>`}
+     ${b.sub < GRATIS_VANAF ? `<span class="note" style="margin:0">Gratis verzending vanaf ${euro(GRATIS_VANAF)}: nog ${euro2(GRATIS_VANAF - b.sub)}. Tarieven van PostNL.</span>` : ""}
     </fieldset>
     <div class="lijn totaal"><span>Totaal</span><span>${euro2(b.totaal)}</span></div>
     <p class="note" style="margin:0">Incl. btw (vrijgesteld via KOR). Zakelijke producten met jouw logo: eerst een proefstuk ter goedkeuring.</p>
     <form id="bestel" novalidate>
      <div class="two"><label>Naam<input name="naam" autocomplete="name" required></label><label>E-mail<input name="email" type="email" autocomplete="email" required></label></div>
-     ${verzending === "verzenden" ? `<label>Bezorgadres<textarea name="adres" autocomplete="street-address" style="min-height:80px" placeholder="Straat en huisnummer, postcode en plaats"></textarea></label>` : ""}
+     ${verzending !== "ophalen" ? `<label>${verzending === "punt" ? "Je adres (voor het dichtstbijzijnde PostNL-punt)" : "Bezorgadres"}<textarea name="adres" autocomplete="street-address" style="min-height:80px" placeholder="Straat en huisnummer, postcode en plaats"></textarea></label>` : ""}
+     <label>Telefoon <span style="font-weight:400;color:var(--soft)">(niet verplicht)</span><input name="telefoon" type="tel" autocomplete="tel"></label>
      <label>Opmerking <span style="font-weight:400;color:var(--soft)">(bijv. kleur of logo)</span><textarea name="opm" style="min-height:70px"></textarea></label>
+     <label class="honing" aria-hidden="true">Laat leeg<input name="website" tabindex="-1" autocomplete="off"></label>
      <button class="btn fill" type="submit">Bestelling plaatsen</button>
      <div class="ok" role="status"></div>
     </form>
@@ -143,7 +175,18 @@ if (mandEl) {
     if (!naam || !/^\S+@\S+\.\S+$/.test(mail)) { ok.textContent = "Vul je naam en een geldig e-mailadres in."; return; }
     if (f.adres && !f.adres.value.trim()) { ok.textContent = "Vul je bezorgadres in, of kies ophalen."; return; }
     const b = berekenMandje(lees());
-    ok.textContent = `Dank je, ${naam}. Dit is een voorbeeldsite: je bestelling van ${euro2(b.totaal)} is niet echt geplaatst en er is niets betaald.`;
+    if (!LIVE) { ok.textContent = `Dank je, ${naam}. Dit is een voorbeeldsite: je bestelling van ${euro2(b.totaal)} is niet echt geplaatst en er is niets betaald.`; return; }
+    const knop = $("button[type=submit]", f); knop.disabled = true; ok.textContent = "Bezig met versturen…";
+    stuur("api/bestelling", {naam, email: mail, telefoon: f.telefoon.value, adres: f.adres ? f.adres.value : "", levering: verzending,
+      opmerking: f.opm.value, website: f.website.value, regels: b.regels.map(r => ({bron: r.p.v[r.v][3], aantal: r.q}))})
+      .then(d => {
+        bewaar([]);
+        mandEl.innerHTML = `<div class="leeg" style="grid-column:1/-1" role="status"><p><b>Dank je, ${esc(naam)}! Je bestelling ${esc(d.nummer)} is binnen.</b></p>
+          <p>Totaal ${euro2(d.totaal)}. Je krijgt binnen 1 werkdag een bevestiging met de betaalgegevens op ${esc(mail)}. Bewaar je bestelnummer.</p>
+          <p><a class="btn" href="index.html">Terug naar de voorpagina</a></p></div>`;
+        mandEl.scrollIntoView();
+      })
+      .catch(err => { ok.textContent = err.message; knop.disabled = false; });
   });
 }
 toonTeller();
@@ -220,6 +263,35 @@ $$("form.aanvraag").forEach(f => f.addEventListener("submit", e => {
   e.preventDefault(); const ok = $(".ok", f), naam = f.naam.value.trim(), mail = f.email.value.trim();
   ok.style.display = "block";
   if (!naam || !/^\S+@\S+\.\S+$/.test(mail)) { ok.textContent = "Vul je naam en een geldig e-mailadres in."; return; }
-  ok.textContent = `Dank je, ${naam}. Dit is een voorbeeldsite: je ${f.dataset.soort === "contact" ? "bericht" : "aanvraag"} is niet echt verzonden.`;
+  const wat = f.dataset.soort === "contact" ? "bericht" : "aanvraag";
+  if (!LIVE) { ok.textContent = `Dank je, ${naam}. Dit is een voorbeeldsite: je ${wat} is niet echt verzonden.`; return; }
+  if (!f.bericht.value.trim() && !f.berekening.value) { ok.textContent = "Schrijf kort wat je zoekt."; return; }
+  const knop = $("button[type=submit]", f); knop.disabled = true; ok.textContent = "Bezig met versturen…";
+  stuur("api/aanvraag", {soort: f.dataset.soort, naam, email: mail, bericht: f.bericht.value, berekening: f.berekening.value, website: f.website.value})
+    .then(d => { f.reset(); const p = $("[data-berekening]", f); if (p) p.hidden = true;
+      ok.textContent = `Dank je, ${naam}! Je ${wat} (${d.nummer}) is binnen. Je hoort binnen 2 werkdagen van me op ${mail}.`; })
+    .catch(err => { ok.textContent = err.message; })
+    .finally(() => { knop.disabled = false; });
 }));
+
+// ------------------------------------------------------------ winkelserver: prijzen en voorraad uit de administratie
+function stuur(pad, data) {
+  return fetch(pad, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)})
+    .catch(() => { throw new Error("Versturen lukte niet. Controleer je verbinding en probeer het opnieuw."); })
+    .then(r => r.json().catch(() => ({})).then(d => { if (!r.ok) throw new Error(d.fout || "Er ging iets mis. Probeer het later opnieuw."); return d; }));
+}
+fetch("api/catalogus", {cache: "no-store"}).then(r => r.ok ? r.json() : null).then(d => {
+  if (!d || !d.producten) return;
+  P.forEach(p => p.v.forEach(v => {
+    const c = d.producten[v[3]];
+    if (!c) { v[4] = true; return; }
+    v[1] = c.prijs; v[2] = c.prijs_25; v[4] = !c.actief; v[5] = c.voorraad;
+  }));
+  if (d.postnl) POSTNL = d.postnl;
+  if (d.gratis_vanaf) GRATIS_VANAF = d.gratis_vanaf;
+  if (d.producten["logo-opmaak"]) LOGO_OPMAAK = d.producten["logo-opmaak"].prijs;
+  LIVE = true;
+  const demo = $("#demo"); if (demo) demo.textContent = "Testwinkel: bestellingen en aanvragen komen echt in de administratie, maar er wordt nog niets geleverd of betaald.";
+  tekenKaarten(); toonTeller(); if (mandEl) tekenMandje();
+}).catch(() => {});
 })();
